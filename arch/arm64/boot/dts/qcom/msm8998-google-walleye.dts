@@ -135,6 +135,7 @@
 		vdd_l6-supply = <&vreg_s5a_2p04>;
 		vdd_l7_l12_l14_l15-supply = <&vreg_s5a_2p04>;
 		vdd_l20_l24-supply = <&vreg_bob>;
+		vdd_l18_l22-supply = <&vreg_bob>;
 		vdd_l26-supply = <&vreg_s3a_1p35>;
 		vdd_l16_l28-supply = <&vreg_bob>;
 		vdd_lvs1_lvs2-supply = <&vreg_s4a_1p8>;
@@ -179,6 +180,16 @@
 		vreg_l12a_1p8: l12 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
+		};
+
+		vreg_l14a_1p8: l14 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		vreg_l22a_3p0: l22 {
+			regulator-min-microvolt = <3000000>;
+			regulator-max-microvolt = <3000000>;
 		};
 
 		/* UFS rails: VCC from l20, VCCQ and the host adapter from l26, as the OnePlus 5 and the wahoo GPL tree */
@@ -245,6 +256,68 @@
 	 * kernel's running fdt has none (its driver never touches those pins).
 	 */
 	gpio-reserved-ranges = <0 4>, <81 4>;
+
+	panel_active_state: panel-active-state {
+		pins = "gpio94";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	panel_te_state: panel-te-state {
+		pins = "gpio10";
+		function = "mdp_vsync_a";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+};
+
+&mmss_smmu {
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_mdp {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l2a_1p2>;
+
+	status = "okay";
+
+	panel@0 {
+		compatible = "samsung,s6e3fa5";
+		reg = <0>;
+
+		vddio-supply = <&vreg_l14a_1p8>;
+		vci-supply = <&vreg_l22a_3p0>;
+
+		reset-gpios = <&tlmm 94 GPIO_ACTIVE_LOW>;
+
+		pinctrl-0 = <&panel_active_state &panel_te_state>;
+		pinctrl-names = "default";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vdds-supply = <&vreg_l1a_0p875>;
+
+	status = "okay";
 };
 
 /*
