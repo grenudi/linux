@@ -316,3 +316,41 @@
 	vdda-pll-supply = <&vreg_l2a_1p2>;
 };
 
+
+/*
+ * The NFC controller: the Pixel 2's NXP PN553 on the second BLSP2 I2C bus, at address 0x28. Its interrupt is
+ * GPIO 92 (level high) and its enable line GPIO 116; the pins are pulled up as the OnePlus 5's NXP NCI node
+ * (same SoC, same Android layout) has them. The nxp-nci driver takes no clock and no supply.
+ */
+&tlmm {
+	nfc_irq_pins: nfc-irq-state {
+		pins = "gpio92";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	nfc_ctl_pins: nfc-ctl-state {
+		pins = "gpio12", "gpio116";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+};
+
+&blsp2_i2c2 {
+	status = "okay";
+
+	nfc@28 {
+		compatible = "nxp,pn553", "nxp,nxp-nci-i2c";
+		reg = <0x28>;
+
+		interrupt-parent = <&tlmm>;
+		interrupts = <92 IRQ_TYPE_LEVEL_HIGH>;
+
+		enable-gpios = <&tlmm 116 GPIO_ACTIVE_HIGH>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&nfc_irq_pins &nfc_ctl_pins>;
+	};
+};
