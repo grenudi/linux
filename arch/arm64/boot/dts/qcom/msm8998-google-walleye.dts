@@ -316,3 +316,73 @@
 	vdda-pll-supply = <&vreg_l2a_1p2>;
 };
 
+
+/*
+ * The modem subsystem (remoteproc_mss) on the phone's own firmware set (the mba and modem files of its modem partition, put in /lib/firmware/qcom/msm8998/google/walleye by the
+ * lab). The carve-outs are the ones above: the phone's running ones; the metadata block and the rmtfs block are msm8998.dtsi's.
+ */
+&remoteproc_mss {
+	firmware-name = "qcom/msm8998/google/walleye/mba.mbn",
+			"qcom/msm8998/google/walleye/modem.mdt";
+
+	status = "okay";
+};
+
+/*
+ * The modem's net port (item walleye-modem-net-port-ipa-node; decision 2026-11-27-walleye-net-port-from-mainline-ipa): ModemManager lists a QMI modem only with a net port, and on this SoC that is the IPA's.
+ * Every value is cited in tests/fixtures/kernel-text/msm8998-ipa-sources.txt and judged by tests/host/dtb-modem-ipa.sh: the smp2p entries, ipa-reg and ipa-shared of the msm8998-mainline fork (block B), the gsi range,
+ * the two interrupts and the two SMMU stream ids (0x18e0 ap, 0x18e2 uc) of Google's wahoo dtsi (blocks A, A3). The AP loads the IPA firmware (the wahoo dtsi has it through Trust Zone, pas-id 0xF; the OnePlus 5's node
+ * does too, block B2): the phone's own ipa_fws.mdt, in the phone's ipa/gpu block (ipa_gpu_mem), the firmware set the ramdisk is given from ~/lab-material, never git.
+ * No `interconnects`: v7.3 has no msm8998 interconnect provider, so of_icc_bulk_get gets NULL paths and the driver runs unvoted; the binding requires the property, so dtbs_check says so (research
+ * walleye-modem-net-port-how-it-stands, "what is left"). NOT KNOWN YET: that the driver probes on this phone (the OnePlus 5 keeps it off autoload for stability); that the GSI firmware authenticates in 0x95b00000.
+ */
+&{/smp2p-mpss} {
+	ipa_smp2p_out: ipa-ap-to-modem {
+		qcom,entry-name = "ipa";
+		#qcom,smem-state-cells = <1>;
+	};
+
+	ipa_smp2p_in: ipa-modem-to-ap {
+		qcom,entry-name = "ipa";
+		interrupt-controller;
+		#interrupt-cells = <2>;
+	};
+};
+
+&soc {
+	ipa: ipa@1e40000 {
+		compatible = "qcom,msm8998-ipa";
+
+		iommus = <&anoc2_smmu 0x18e0>,
+			 <&anoc2_smmu 0x18e2>;
+		reg = <0x1e40000 0x7000>,
+		      <0x1e47000 0x2000>,
+		      <0x1e04000 0x2c000>;
+		reg-names = "ipa-reg",
+			    "ipa-shared",
+			    "gsi";
+
+		interrupts-extended = <&intc GIC_SPI 333 IRQ_TYPE_EDGE_RISING>,
+				      <&intc GIC_SPI 432 IRQ_TYPE_LEVEL_HIGH>,
+				      <&ipa_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
+				      <&ipa_smp2p_in 1 IRQ_TYPE_EDGE_RISING>;
+		interrupt-names = "ipa",
+				  "gsi",
+				  "ipa-clock-query",
+				  "ipa-setup-ready";
+
+		clocks = <&rpmcc RPM_SMD_IPA_CLK>;
+		clock-names = "core";
+
+		qcom,smem-states = <&ipa_smp2p_out 0>,
+				   <&ipa_smp2p_out 1>;
+		qcom,smem-state-names = "ipa-clock-enabled-valid",
+					"ipa-clock-enabled";
+
+		qcom,gsi-loader = "self";
+		memory-region = <&ipa_gpu_mem>;
+		firmware-name = "qcom/msm8998/google/walleye/ipa_fws.mdt";
+
+		status = "okay";
+	};
+};
