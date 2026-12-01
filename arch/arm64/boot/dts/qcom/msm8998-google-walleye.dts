@@ -198,6 +198,17 @@
 			regulator-min-microvolt = <3088000>;
 			regulator-max-microvolt = <3088000>;
 		};
+
+		/* The touch panel's rails: l6 its I/O, l28 its supply (the OnePlus 5's values) */
+		vreg_l6a_1p8: l6 {
+			regulator-min-microvolt = <1808000>;
+			regulator-max-microvolt = <1808000>;
+		};
+
+		vreg_l28a_3p0: l28 {
+			regulator-min-microvolt = <3008000>;
+			regulator-max-microvolt = <3008000>;
+		};
 	};
 
 	regulators-1 {
@@ -289,6 +300,74 @@
 		regulator-name = "tps61099-vbus";
 		gpios = <&pm8998_gpios 5 GPIO_ACTIVE_HIGH>;
 		enable-active-high;
+	};
+};
+
+/*
+ * The touch panel: a Synaptics RMI4 controller on blsp1_i2c5 at 0x20, its interrupt on GPIO 125 and its reset on
+ * GPIO 89, as the OnePlus 5 (same SoC, same mainline rmi_i2c driver) and the wahoo GPL tree have them. The I/O
+ * rail is l6 and the supply l28; the phone's own dtbo adds a pmi8998 power GPIO (GPIO 2, active high), which is
+ * modelled as a fixed regulator the node takes as vdd. The panel's size is not described: the driver reads the
+ * sensor's own.
+ */
+&tlmm {
+	ts_int_active: ts-int-active-state {
+		pins = "gpio125";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	ts_reset_active: ts-reset-active-state {
+		pins = "gpio89";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+};
+
+/ {
+	touch_power_regulator: regulator-touch-power {
+		compatible = "regulator-fixed";
+		regulator-name = "touch-power";
+		gpios = <&pmi8998_gpios 2 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_l28a_3p0>;
+		startup-delay-us = <20000>;
+	};
+};
+
+&blsp1_i2c5 {
+	status = "okay";
+
+	touchscreen@20 {
+		compatible = "syna,rmi4-i2c";
+		reg = <0x20>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		interrupt-parent = <&tlmm>;
+		interrupts = <125 IRQ_TYPE_EDGE_FALLING>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&ts_int_active &ts_reset_active>;
+
+		vdd-supply = <&touch_power_regulator>;
+		vio-supply = <&vreg_l6a_1p8>;
+
+		syna,reset-delay-ms = <20>;
+		syna,startup-delay-ms = <20>;
+
+		rmi4-f01@1 {
+			reg = <0x01>;
+			syna,nosleep-mode = <1>;
+		};
+
+		rmi4_f12: rmi4-f12@12 {
+			reg = <0x12>;
+			syna,rezero-wait-ms = <20>;
+			syna,sensor-type = <1>;
+		};
 	};
 };
 
