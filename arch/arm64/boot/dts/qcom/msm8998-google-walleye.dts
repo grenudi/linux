@@ -192,6 +192,8 @@
 			regulator-min-microvolt = <1200000>;
 			regulator-max-microvolt = <1200000>;
 			regulator-allow-set-load;
+			/* the vendor kernel keeps l26 on: it is the UFS host adapter's vddp-ref-clk supply, 100 uA, always-on */
+			regulator-always-on;
 		};
 
 		vreg_l24a_3p075: l24 {
@@ -244,7 +246,12 @@
 	 * Source: the alive taimen dtb and porthole's walleye dtb carry exactly this property; the vendor
 	 * kernel's running fdt has none (its driver never touches those pins).
 	 */
-	gpio-reserved-ranges = <0 4>, <81 4>;
+	/*
+	 * UFS_RESET (pad 153) is a gpio line with the UFS series' pinctrl commit (ngpios 154), the card's RST_n
+	 * pulse below; pads 150-152 (sdc2) become gpio lines with it and are reserved, as Android does not use them.
+	 */
+	gpio-ranges = <&tlmm 0 0 154>;
+	gpio-reserved-ranges = <0 4>, <81 4>, <150 3>;
 };
 
 /*
@@ -293,12 +300,13 @@
 };
 
 /*
- * The UFS storage is off: the series that matches the phone's card to the Android kernel's setup turns it on. The nodes
- * keep the OnePlus 5's rails (same SoC, same RPM regulators: l20 2.96 V vcc, l26 1.2 V vccq and hba, s4 1.8 V vccq2;
- * phy l1 and l2). Sony's yoshino keeps UFS off the same way (msm8998-sony-xperia-yoshino.dtsi).
+ * The UFS storage is on: the card's RST_n is pulsed through the reset line, as Android pulses it before it enables the
+ * host (low then high, 10-15 us each). The nodes keep the OnePlus 5's rails (same SoC, same RPM regulators: l20 2.96 V
+ * vcc, l26 1.2 V vccq and hba, s4 1.8 V vccq2; phy l1 and l2).
  */
 &ufshc {
-	status = "disabled";
+	status = "okay";
+	reset-gpios = <&tlmm 153 GPIO_ACTIVE_LOW>;
 
 	vcc-supply = <&vreg_l20a_2p95>;
 	vccq-supply = <&vreg_l26a_1p2>;
@@ -310,7 +318,7 @@
 };
 
 &ufsphy {
-	status = "disabled";
+	status = "okay";
 
 	vdda-phy-supply = <&vreg_l1a_0p875>;
 	vdda-pll-supply = <&vreg_l2a_1p2>;
