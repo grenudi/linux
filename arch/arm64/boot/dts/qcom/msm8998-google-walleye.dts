@@ -309,8 +309,32 @@
 	vccq2-max-microamp = <750000>;
 };
 
+/*
+ * The UFS storage on, the board's half of that series, kept as one block: the host is enabled here over its node
+ * above and the PHY in its own node below (nothing after this block sets either back). The card's RST_n is pulsed
+ * through the reset line, as Android pulses it before it enables the host (low then high, 10-15 us each).
+ */
+&ufshc {
+	status = "okay";
+	reset-gpios = <&tlmm 153 GPIO_ACTIVE_LOW>;
+};
+
+/*
+ * UFS_RESET (pad 153) is a gpio line with the UFS series' pinctrl commit (ngpios 154); pads 150-152 (sdc2) become
+ * gpio lines with it and are reserved with the board's own, as Android does not use them.
+ */
+&tlmm {
+	gpio-ranges = <&tlmm 0 0 154>;
+	gpio-reserved-ranges = <0 4>, <81 4>, <150 3>;
+};
+
+/* The vendor kernel keeps l26 on: it is the UFS host adapter's vddp-ref-clk supply, 100 uA. */
+&vreg_l26a_1p2 {
+	regulator-always-on;
+};
+
 &ufsphy {
-	status = "disabled";
+	status = "okay";
 
 	vdda-phy-supply = <&vreg_l1a_0p875>;
 	vdda-pll-supply = <&vreg_l2a_1p2>;
