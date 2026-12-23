@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/qcom/htc,htc_radio_smem.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: HTC radio shared memory item
+
+maintainers:
+  - Bjorn Andersson <andersson@kernel.org>
+
+description:
+  The bootloader of HTC-built Qualcomm phones, such as the Google Pixel 2,
+  describes the phone's radio in the /chosen/radio node and adds this node to
+  the device tree it hands to the kernel. The modem firmware expects the
+  values of /chosen/radio in a vendor item of the Qualcomm shared memory
+  before it starts. The node has no resources of its own; its presence asks
+  the operating system to write that item.
+
+properties:
+  compatible:
+    const: htc,htc_radio_smem
+
+required:
+  - compatible
+
+additionalProperties: false
+
+examples:
+  - |
+    radio-smem {
+        compatible = "htc,htc_radio_smem";
+    };
