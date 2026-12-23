@@ -71,6 +71,33 @@ static int s6e3fa5_on(struct s6e3fa5 *ctx)
 	return dsi_ctx.accum_err;
 }
 
+/*
+ * After display on the panel must report both sleep out and display on in
+ * its DCS power mode. A panel that says otherwise is dark although every
+ * write succeeded, so say it. A read that fails is only warned about: the
+ * picture does not depend on the read path.
+ */
+static void s6e3fa5_check_power_mode(struct s6e3fa5 *ctx)
+{
+	const u8 showing = MIPI_DSI_DCS_POWER_MODE_DISPLAY |
+			   MIPI_DSI_DCS_POWER_MODE_SLEEP;
+	struct device *dev = &ctx->dsi->dev;
+	u8 mode;
+	int ret;
+
+	ret = mipi_dsi_dcs_get_power_mode(ctx->dsi, &mode);
+	if (ret < 0) {
+		dev_warn(dev, "Failed to read the power mode: %d\n", ret);
+		return;
+	}
+
+	if ((mode & showing) != showing)
+		dev_err(dev, "Panel does not show after display on: power mode 0x%02x\n",
+			mode);
+	else
+		dev_dbg(dev, "Power mode after display on: 0x%02x\n", mode);
+}
+
 static int s6e3fa5_prepare(struct drm_panel *panel)
 {
 	struct s6e3fa5 *ctx = to_s6e3fa5(panel);
@@ -92,6 +119,8 @@ static int s6e3fa5_prepare(struct drm_panel *panel)
 		regulator_bulk_disable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
 		return ret;
 	}
+
+	s6e3fa5_check_power_mode(ctx);
 
 	return 0;
 }
