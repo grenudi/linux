@@ -10,11 +10,15 @@
  */
 
 #include <linux/backlight.h>
+#include <linux/cleanup.h>
+#include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/regulator/consumer.h>
+#include <linux/seq_file.h>
 
 #include <video/mipi_display.h>
 
@@ -27,6 +31,9 @@ struct s6e3fa5 {
 	struct mipi_dsi_device *dsi;
 	struct regulator_bulk_data supplies[2];
 	struct gpio_desc *reset_gpio;
+	/* serialises prepare, unprepare and the debugfs read; guards @on */
+	struct mutex lock;
+	bool on;
 };
 
 static inline struct s6e3fa5 *to_s6e3fa5(struct drm_panel *panel)
@@ -104,6 +111,8 @@ static int s6e3fa5_prepare(struct drm_panel *panel)
 	struct device *dev = &ctx->dsi->dev;
 	int ret;
 
+	guard(mutex)(&ctx->lock);
+
 	ret = regulator_bulk_enable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
 	if (ret < 0) {
 		dev_err(dev, "Failed to enable regulators: %d\n", ret);
@@ -120,6 +129,7 @@ static int s6e3fa5_prepare(struct drm_panel *panel)
 		return ret;
 	}
 
+	ctx->on = true;
 	s6e3fa5_check_power_mode(ctx);
 
 	return 0;
@@ -130,6 +140,9 @@ static int s6e3fa5_unprepare(struct drm_panel *panel)
 	struct s6e3fa5 *ctx = to_s6e3fa5(panel);
 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
 
+	guard(mutex)(&ctx->lock);
+
+	ctx->on = false;
 	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
 
 	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
@@ -179,10 +192,48 @@ static int s6e3fa5_get_modes(struct drm_panel *panel,
 	return 1;
 }
 
+/*
+ * The power mode the panel answers now, as one line of three fields in a fixed
+ * order: panel=prepared|unprepared rc=N power_mode=0xNN|unread. rc is what the
+ * DSI read returned (0, or a negative errno with power_mode=unread). A panel
+ * that is not prepared is not asked: its DSI host may be down.
+ */
+static int s6e3fa5_power_mode_show(struct seq_file *s, void *data)
+{
+	struct s6e3fa5 *ctx = s->private;
+	u8 mode;
+	int ret;
+
+	guard(mutex)(&ctx->lock);
+
+	if (!ctx->on) {
+		seq_puts(s, "panel=unprepared rc=0 power_mode=unread\n");
+		return 0;
+	}
+
+	ret = mipi_dsi_dcs_get_power_mode(ctx->dsi, &mode);
+	if (ret < 0)
+		seq_printf(s, "panel=prepared rc=%d power_mode=unread\n", ret);
+	else
+		seq_printf(s, "panel=prepared rc=0 power_mode=0x%02x\n", mode);
+
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(s6e3fa5_power_mode);
+
+static void s6e3fa5_debugfs_init(struct drm_panel *panel, struct dentry *root)
+{
+	struct s6e3fa5 *ctx = to_s6e3fa5(panel);
+
+	debugfs_create_file("power_mode", 0400, root, ctx,
+			    &s6e3fa5_power_mode_fops);
+}
+
 static const struct drm_panel_funcs s6e3fa5_panel_funcs = {
 	.prepare = s6e3fa5_prepare,
 	.unprepare = s6e3fa5_unprepare,
 	.get_modes = s6e3fa5_get_modes,
+	.debugfs_init = s6e3fa5_debugfs_init,
 };
 
 /*
@@ -231,6 +282,10 @@ static int s6e3fa5_probe(struct mipi_dsi_device *dsi)
 	if (IS_ERR(ctx->reset_gpio))
 		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
 				     "Failed to get reset-gpios\n");
+
+	ret = devm_mutex_init(dev, &ctx->lock);
+	if (ret < 0)
+		return ret;
 
 	ctx->dsi = dsi;
 	mipi_dsi_set_drvdata(dsi, ctx);
