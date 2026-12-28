@@ -259,6 +259,16 @@
 	status = "okay";
 };
 
+/*
+ * The fuel gauge: pmi8998's third-generation gauge (pmi8998.dtsi has the node, disabled). It measures the cell the
+ * battery node describes and takes the charging state from the charger.
+ */
+&pmi8998_fg {
+	monitored-battery = <&battery>;
+	power-supplies = <&pmi8998_charger>;
+	status = "okay";
+};
+
 / {
 	battery: battery {
 		compatible = "simple-battery";
