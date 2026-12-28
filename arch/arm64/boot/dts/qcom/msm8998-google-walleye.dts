@@ -30,13 +30,9 @@
 
 /*
  * The phone's running layout: the SLPI image needs one
- * 15 MiB block, which the phone's own dtbo and running fdt put at 0x94c00000; that range swallows mainline's four ipa/gpu/wlan nodes, which go (the wifi node,
- * disabled here, names wlan_msa_mem, so it drops that property: dtc refuses a reference to a deleted node), and the phone's 0x95b00000/1 MiB ipa/gpu block takes their place.
+ * 15 MiB block, which the phone's own dtbo and running fdt put at 0x94c00000; that range swallows mainline's four ipa/gpu/wlan nodes, which go (the wifi node names
+ * wlan_msa_mem, which is defined again with the Wi-Fi nodes below, at a place of its own), and the phone's 0x95b00000/1 MiB ipa/gpu block takes their place.
  */
-&wifi {
-	/delete-property/ memory-region;
-};
-
 /delete-node/ &ipa_fw_mem;
 /delete-node/ &ipa_gsi_mem;
 /delete-node/ &gpu_mem;
@@ -108,6 +104,37 @@
 	};
 };
 
+/*
+ * Wi-Fi: the WCN3990, driven by ath10k's snoc bus through the modem's WLFW service. The memory the Wi-Fi firmware
+ * shares (MSA): the phone reserves no fixed range for it, its icnss driver allocates 1 MiB at run time
+ * (qcom,wlan-msa-memory = <0x100000> in the running fdt), and mainline's 0x95700000 lies in the SLPI block above. So
+ * a range of our own, in DRAM the phone's tree reserves for nobody: between rmtfs (ends 0x89100000) and spss (starts
+ * 0x8ab00000).
+ */
+/ {
+	reserved-memory {
+		wlan_msa_mem: memory@89200000 {
+			reg = <0x0 0x89200000 0x0 0x100000>;
+			no-map;
+		};
+	};
+};
+
+&wifi {
+	status = "okay";
+
+	vdd-0.8-cx-mx-supply = <&vreg_l5a_0p8>;
+	vdd-1.8-xo-supply = <&vreg_l7a_1p8>;
+	vdd-1.3-rfa-supply = <&vreg_l17a_1p3>;
+	vdd-3.3-ch0-supply = <&vreg_l25a_3p3>;
+};
+
+/*
+ * Bluetooth, the same chip's other half, hangs on blsp1_uart3 (the running fdt's uart@c171000 beside bt_wcn3990) and
+ * stays off: the phone feeds its I/O from s3 at 1.352 V where mainline boards give 1.8 V from s4, so its supplies are
+ * settled from the phone's tree before the port is ever enabled.
+ */
+
 /* The debug UART (the Pixel debug cable): earlycon=msm_serial_dm,0xc1b0000 */
 &blsp2_uart1 {
 	status = "okay";
@@ -132,8 +159,10 @@
 		vdd_s7-supply = <&vph_pwr>;
 		vdd_l1_l27-supply = <&vreg_s7a_1p025>;
 		vdd_l2_l8_l17-supply = <&vreg_s3a_1p35>;
+		vdd_l4_l5-supply = <&vreg_s7a_1p025>;
 		vdd_l6-supply = <&vreg_s5a_2p04>;
 		vdd_l7_l12_l14_l15-supply = <&vreg_s5a_2p04>;
+		vdd_l10_l23_l25-supply = <&vreg_bob>;
 		vdd_l20_l24-supply = <&vreg_bob>;
 		vdd_l26-supply = <&vreg_s3a_1p35>;
 		vdd_l16_l28-supply = <&vreg_bob>;
@@ -174,6 +203,27 @@
 		vreg_lvs2a_1p8: lvs2 {
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
+		};
+
+		/* Wi-Fi's four rails, at the voltages the running fdt's qcom,icnss names (l5 0.8, l7 1.8, l17 1.3, l25 3.3 V) */
+		vreg_l5a_0p8: l5 {
+			regulator-min-microvolt = <800000>;
+			regulator-max-microvolt = <800000>;
+		};
+
+		vreg_l7a_1p8: l7 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		vreg_l17a_1p3: l17 {
+			regulator-min-microvolt = <1304000>;
+			regulator-max-microvolt = <1304000>;
+		};
+
+		vreg_l25a_3p3: l25 {
+			regulator-min-microvolt = <3104000>;
+			regulator-max-microvolt = <3312000>;
 		};
 
 		vreg_l12a_1p8: l12 {
