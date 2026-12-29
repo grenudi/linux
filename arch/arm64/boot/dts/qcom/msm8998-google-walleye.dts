@@ -77,6 +77,83 @@
 			no-map;
 		};
 
+		/*
+		 * The ranges the phone's running fdt (sha256 b15ec009..., stock, 2026-11-18) reserves and neither
+		 * msm8998.dtsi nor the lines above did: without them they are free RAM here while something else may
+		 * hold them. All no-map. "Written by" is what the sources read say (the phone's fdt, the GPL wahoo
+		 * kernel, Google's device/google/wahoo), "not known" where they do not say, so that each range can
+		 * be given back once it is known.
+		 */
+
+		/*
+		 * Phone: the 1 MiB of removed_regions@85800000 (0x85800000 + 0x3700000) that hyp, xbl, smem and tz
+		 * above leave. Written by: not known. It lies among the boot chain's and the secure side's regions,
+		 * but no source read says it is theirs.
+		 */
+		removed_hole_mem: memory@85f00000 {
+			reg = <0x0 0x85f00000 0x0 0x100000>;
+			no-map;
+		};
+
+		/*
+		 * Phone: easel_mem@95c00000. Written by: Android's Easel (Pixel Visual Core) driver allocates its
+		 * buffers there (wahoo drivers/misc/mnh, ION heap easel_mem); whether anything writes it without
+		 * that driver: not known.
+		 */
+		easel_mem: memory@95c00000 {
+			reg = <0x0 0x95c00000 0x0 0x4000000>;
+			no-map;
+		};
+
+		/*
+		 * Phone: splash_region@9d600000, whose reg is 0x9d400000. Written by: the bootloader, its splash
+		 * image; the display scans it out until the kernel takes the display over.
+		 */
+		cont_splash_mem: memory@9d400000 {
+			reg = <0x0 0x9d400000 0x0 0x2400000>;
+			no-map;
+		};
+
+		/*
+		 * Phone: htc_reserve_region@0. Written by: the bootloader, its log, in the first 1 MiB (the fdt's
+		 * /bootloader_log: two 512 KiB buffers; wahoo fs/pstore/htc_bootloader_log.c reads the header the
+		 * bootloader writes). The other 4 MiB: not known.
+		 */
+		htc_reserve_mem: memory@a1300000 {
+			reg = <0x0 0xa1300000 0x0 0x500000>;
+			no-map;
+		};
+
+		/*
+		 * Phone: htc_rtel_region@0 (there shared-dma-pool, reusable). Written by: the modem, its runtime
+		 * log, once Android's htc,rtel-uio driver assigns it the range (wahoo
+		 * drivers/uio/msm_sharedmem/runtime_embedded_log.c); nothing here does. Anyone else: not known.
+		 */
+		htc_rtel_mem: memory@a1800000 {
+			reg = <0x0 0xa1800000 0x0 0x2000000>;
+			no-map;
+		};
+
+		/*
+		 * Phone: alt_ramoops_region. Written by: not known. Android reads it, decrypted, as an earlier
+		 * boot's log (wahoo fs/pstore/ram.c alt-memory-region, device/google/wahoo 6f19c56), so the
+		 * bootloader may write it; whether it writes or clears it across a restart: not known.
+		 */
+		alt_ramoops_mem: memory@a3800000 {
+			reg = <0x0 0xa3800000 0x0 0x200000>;
+			no-map;
+		};
+
+		/*
+		 * Phone: ramoops_meta_region@affff000. Written by: Android's userspace, the keys for that log
+		 * (device/google/wahoo 6f19c56, "ramoops -g -l -c" on walleye, through wahoo
+		 * drivers/misc/access_ramoops.c). Whether the bootloader writes or clears it: not known.
+		 */
+		ramoops_meta_mem: memory@affff000 {
+			reg = <0x0 0xaffff000 0x0 0x1000>;
+			no-map;
+		};
+
 		/* The phone's own ramoops region (stock: 0xa1100000, 2 MiB, record 0x80000, console 0x20000, no pmsg): the stock system reads our kernel's log back after a warm reset */
 		ramoops@a1100000 {
 			compatible = "ramoops";
