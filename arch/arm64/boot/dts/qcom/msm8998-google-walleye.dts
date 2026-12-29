@@ -451,6 +451,30 @@
 };
 
 /*
+ * The vibrator: a linear resonant actuator driven by a TI DRV2624 on blsp1_i2c6 at 0x5a, its
+ * reset on GPIO 95. The phone's own dtbo and the wahoo GPL tree (msm8998-htc-haptics-xa.dtsi) give
+ * the bus, the address, the reset line and the actuator's values; neither names an interrupt or a
+ * supply. The phone's other actuator values (back-EMF, voltage compensation, the timing ones) have
+ * no property in the binding and keep the chip's reset values.
+ */
+&blsp1_i2c6 {
+	status = "okay";
+
+	vibrator@5a {
+		compatible = "ti,drv2624";
+		reg = <0x5a>;
+		reset-gpios = <&tlmm 95 GPIO_ACTIVE_LOW>;
+		ti,actuator = <1>;		/* LRA */
+		ti,smart-loop = <0>;		/* closed loop */
+		ti,rated-voltage = <77>;
+		ti,odclamp-voltage = <165>;
+		ti,lra-frequency = <155>;
+		ti,ol-lra-frequency = <155>;
+		ti,lra-wave-shape = <0>;	/* square */
+	};
+};
+
+/*
  * The charger's boost supply: the TI TPS61099 boost converter is switched by one PMIC pin, pm8998 gpio 5 (active high),
  * and makes the rail "tps61099-vbus" (read from the phone's running fdt). It has no mainline driver, so it is modelled as
  * what it is for the kernel: a fixed regulator on that pin, off until something asks for it.
